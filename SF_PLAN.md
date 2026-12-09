@@ -1,38 +1,32 @@
-# SF_PLAN — Calculator
+# SF_PLAN — Good Morning Text File
 
 ## Problem Statement (restated)
 
-Create a minimal Python calculator module that provides two basic arithmetic operations, addition and subtraction, and provide automated unit tests for those operations, including cases involving negative numbers.
+Add a plain-text file to the repository whose entire message is the greeting "good morning" and nothing else.
 
 ## Explicit Requirements
 
-- Create a Python file named `calculator.py`.
-- `calculator.py` must export a function `add(a, b)` that returns `a + b`.
-- `calculator.py` must export a function `subtract(a, b)` that returns `a - b`.
-- Create a test file named `test_calculator.py`.
-- `test_calculator.py` must use Python's `unittest` framework.
-- Tests must cover both `add` and `subtract`.
-- Tests must include negative numbers.
+- Add a plain-text file (`.txt`).
+- The file's content must be the message `good morning` only, with no additional words, punctuation, or other text.
+- Preserve the message exactly as given, in lowercase.
 
 ## Constraints
 
-- Implementation language is Python.
-- Tests must use the standard-library `unittest` framework.
-- Function names and signatures are fixed: `add(a, b)` and `subtract(a, b)`.
-- This architect step produces this plan only; no implementation code is written in this step.
-- No additional external dependencies are required for the stated scope.
+- The file must be plain text with no markup or formatting.
+- Scope is minimal: add the single text file only, with no unrelated changes.
+- This architect step produces this plan only; no implementation is written in this step.
 
 ## Open Questions / Ambiguities
 
-None.
+- The problem statement does not specify the text file's name; the approach below proposes `good_morning.txt` in the repository root as the default.
 
 ## Proposed Implementation Approach
 
-Create `calculator.py` containing two pure functions, `add(a, b)` returning `a + b` and `subtract(a, b)` returning `a - b`, and create `test_calculator.py` using `unittest` with test cases for both functions covering ordinary and negative-number inputs.
+Create a plain-text file named `good_morning.txt` in the repository root containing exactly `good morning` (a single trailing newline is acceptable), then verify by reading the file back and confirming its trimmed content equals `good morning`.
 
 ## Riskiest Part
 
-None. The operations are built-in Python arithmetic with no I/O, external dependencies, or complexity, so there is no material technical risk.
+None. Creating a static plain-text file involves no logic, dependencies, or material technical risk.
 
-APPROACH: Create `calculator.py` with pure `add(a, b)` and `subtract(a, b)` functions using Python's `+` and `-` operators, and cover both with `unittest` tests in `test_calculator.py` including negative numbers.
+APPROACH: Create `good_morning.txt` in the repository root containing exactly `good morning` and verify its trimmed content matches.
 RISK: None.
