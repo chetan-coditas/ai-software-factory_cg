@@ -1,32 +1,42 @@
-# SF_PLAN — Good Morning Text File
+# SF_PLAN — Remove `good_morning.txt`
 
 ## Problem Statement (restated)
 
-Add a plain-text file to the repository whose entire message is the greeting "good morning" and nothing else.
+Delete the tracked plain-text file `good_morning.txt` from the repository root
+so that it no longer exists in the working tree (and its deletion is recorded
+in version control), with no other changes.
 
 ## Explicit Requirements
 
-- Add a plain-text file (`.txt`).
-- The file's content must be the message `good morning` only, with no additional words, punctuation, or other text.
-- Preserve the message exactly as given, in lowercase.
+- Remove `good_morning.txt` from the repository root.
+- Record the removal in version control (the file is currently tracked by git).
+- Make no other changes: all other files and their contents remain untouched.
+- No code, references, or dependencies need updating: a search of the
+  repository found no references to `good_morning` outside the file itself.
 
 ## Constraints
 
-- The file must be plain text with no markup or formatting.
-- Scope is minimal: add the single text file only, with no unrelated changes.
-- This architect step produces this plan only; no implementation is written in this step.
+- This architect step writes this plan only; no implementation is performed
+  and no file other than `SF_PLAN.md` is touched in this step.
+- Scope is minimal: the single file `good_morning.txt` only, with no
+  unrelated additions, modifications, or refactoring.
+- Removal is of the file itself; no replacement file is created.
 
 ## Open Questions / Ambiguities
 
-- The problem statement does not specify the text file's name; the approach below proposes `good_morning.txt` in the repository root as the default.
+None.
 
 ## Proposed Implementation Approach
 
-Create a plain-text file named `good_morning.txt` in the repository root containing exactly `good morning` (a single trailing newline is acceptable), then verify by reading the file back and confirming its trimmed content equals `good morning`.
+Delete the tracked file with `git rm good_morning.txt` (which removes it from
+the working tree and stages the deletion), then verify that the file no longer
+exists, that `git status` shows only its deletion, and that no references to it
+remain.
 
 ## Riskiest Part
 
-None. Creating a static plain-text file involves no logic, dependencies, or material technical risk.
+None. Deleting a standalone, unreferenced plain-text file involves no logic,
+dependencies, or material technical risk.
 
-APPROACH: Create `good_morning.txt` in the repository root containing exactly `good morning` and verify its trimmed content matches.
+APPROACH: Remove the tracked `good_morning.txt` from the repository root with `git rm` and verify it is gone with no other changes.
 RISK: None.
