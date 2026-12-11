@@ -1,42 +1,36 @@
-# SF_PLAN — Remove `good_morning.txt`
+# Software Factory Plan
 
-## Problem Statement (restated)
+## Problem Statement (Restated)
 
-Delete the tracked plain-text file `good_morning.txt` from the repository root
-so that it no longer exists in the working tree (and its deletion is recorded
-in version control), with no other changes.
+Create a small Python greeting utility and its unit tests. The utility must provide a greeting function that builds a greeting by combining a fixed prefix, a caller-supplied name, and a fixed suffix. The tests must verify this behavior for a typical name and for an empty name.
 
 ## Explicit Requirements
 
-- Remove `good_morning.txt` from the repository root.
-- Record the removal in version control (the file is currently tracked by git).
-- Make no other changes: all other files and their contents remain untouched.
-- No code, references, or dependencies need updating: a search of the
-  repository found no references to `good_morning` outside the file itself.
+1. Create a Python file named `greet.py` in the repository root.
+2. `greet.py` must export a function named `greet` that accepts one argument, `name`.
+3. `greet(name)` must return the string `"Hello, "` followed by `name`, followed by `"!"`.
+4. Create a Python file named `test_greet.py` in the repository root.
+5. `test_greet.py` must use the `unittest` testing framework.
+6. `test_greet.py` must cover at least:
+   - A normal (non-empty) name.
+   - The empty string (`""`) as the name.
+7. Each test must assert the exact expected greeting string produced by `greet`.
 
 ## Constraints
 
-- This architect step writes this plan only; no implementation is performed
-  and no file other than `SF_PLAN.md` is touched in this step.
-- Scope is minimal: the single file `good_morning.txt` only, with no
-  unrelated additions, modifications, or refactoring.
-- Removal is of the file itself; no replacement file is created.
+1. This planning step must not write implementation code; only `SF_PLAN.md` is created now, and no other file is modified.
+2. The forthcoming implementation is limited to the two named files, `greet.py` and `test_greet.py`.
+3. The greeting format is fixed exactly as `"Hello, " + name + "!"`; no additional formatting, trimming, or validation is specified.
+4. No third-party dependencies are required; the tests use Python's standard-library `unittest`.
 
-## Open Questions / Ambiguities
+## Open Questions or Ambiguities
 
 None.
 
 ## Proposed Implementation Approach
 
-Delete the tracked file with `git rm good_morning.txt` (which removes it from
-the working tree and stages the deletion), then verify that the file no longer
-exists, that `git status` shows only its deletion, and that no references to it
-remain.
+In the implementation phase, create `greet.py` with a single exported `greet(name)` function that returns the concatenation of the fixed prefix `"Hello, "`, the `name` argument, and the fixed suffix `"!"`, and create `test_greet.py` using `unittest` with a test case for a normal name and a test case for the empty string, each asserting the exact concatenated result.
 
 ## Riskiest Part
 
-None. Deleting a standalone, unreferenced plain-text file involves no logic,
-dependencies, or material technical risk.
-
-APPROACH: Remove the tracked `good_morning.txt` from the repository root with `git rm` and verify it is gone with no other changes.
-RISK: None.
+None — the behavior is fully specified by the concatenation formula, including the empty-string case, so there is no material technical risk beyond matching the exact output format and file/function names.
