@@ -6,6 +6,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import remove_empty_text_files as cleanup
 
@@ -33,7 +34,9 @@ class TestRemoveEmptyTextFiles(unittest.TestCase):
         self.assertFalse(path.exists())
 
     def test_whitespace_only_txt_removed(self):
-        for index, data in enumerate([b" ", b"\t\t", b"\n\n", b" \t\r\n ", b"\r\n"]):
+        for index, data in enumerate(
+            [b" ", b"\t\t", b"\n\n", b" \t\r\n ", b"\r\n", b"\v", b"\f", b" \v\f\t\r\n"]
+        ):
             path = self.write("ws{}.txt".format(index), data)
             self.assertTrue(cleanup.is_empty_text_file(path))
 
@@ -84,9 +87,14 @@ class TestRemoveEmptyTextFiles(unittest.TestCase):
 
     def test_non_ascii_and_binary_content_preserved(self):
         path = self.write("binary.txt", b"\xff\x00hello")
+        # Locked D3 edge: only non-ASCII whitespace (U+00A0) is non-empty
+        # content (fail-closed), despite looking blank.
+        nbsp = self.write("nbsp.txt", b"\xc2\xa0\xc2\xa0")
         cleanup.remove_empty_text_files(self.tmp)
         self.assertTrue(path.exists())
         self.assertFalse(cleanup.is_empty_text_file(path))
+        self.assertTrue(nbsp.exists())
+        self.assertFalse(cleanup.is_empty_text_file(nbsp))
 
     def test_symlink_preserved_and_target_untouched(self):
         target = self.write("real.md", b"")
@@ -98,6 +106,22 @@ class TestRemoveEmptyTextFiles(unittest.TestCase):
         cleanup.remove_empty_text_files(self.tmp)
         self.assertTrue(link.is_symlink())
         self.assertTrue(target.exists())
+
+    def test_symlinked_directory_not_followed(self):
+        # D1: a symlinked directory inside the target is pruned, so the
+        # external tree it points at is never scanned or cleaned.
+        external_empty = self.write("external/empty.txt", b"")
+        scan = self.tmp / "scan"
+        scan.mkdir()
+        link = scan / "linked"
+        try:
+            link.symlink_to(self.tmp / "external", target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest("symlinks unavailable: {}".format(exc))
+        removed = cleanup.remove_empty_text_files(scan)
+        self.assertEqual(removed, [])
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(external_empty.exists())
 
     # Chunk-boundary behaviour
     def test_large_whitespace_only_removed(self):
@@ -140,6 +164,58 @@ class TestRemoveEmptyTextFiles(unittest.TestCase):
             code = cleanup.main([str(self.tmp / "missing")])
         self.assertEqual(code, 2)
         self.assertTrue(keep.exists())
+
+    # D3/D4: fail-closed classification and immediate re-check before unlink
+    def test_unreadable_candidate_preserved_fail_closed(self):
+        # An OSError during classification means "not proven empty", so
+        # the file is preserved while readable empties are still removed.
+        unreadable = self.write("unreadable.txt", b"")
+        readable = self.write("empty.txt", b"\t")
+        real_is_empty = cleanup.is_empty_text_file
+
+        def flaky_is_empty(path, *args, **kwargs):
+            if Path(path) == unreadable:
+                raise PermissionError("simulated unreadable file")
+            return real_is_empty(path)
+
+        with patch.object(
+            cleanup, "is_empty_text_file", side_effect=flaky_is_empty
+        ):
+            removed = cleanup.remove_empty_text_files(self.tmp)
+        self.assertEqual(removed, [readable])
+        self.assertTrue(unreadable.exists())
+        self.assertFalse(readable.exists())
+
+    def test_recheck_preserves_file_that_gained_content(self):
+        # Discovery races a write: stubbed discovery reports the path,
+        # but by removal time re-check finds content, so it is preserved.
+        path = self.write("raced.txt", b"now has content\n")
+        with patch.object(
+            cleanup, "find_empty_text_files", return_value=[path]
+        ):
+            removed = cleanup.remove_empty_text_files(self.tmp)
+        self.assertEqual(removed, [])
+        self.assertEqual(path.read_bytes(), b"now has content\n")
+
+    def test_per_file_failure_isolated_and_cli_exits_1(self):
+        # A candidate raced away before deletion fails per-file: the
+        # batch continues, stderr warns, and the CLI exits 1.
+        missing = self.tmp / "missing.txt"
+        valid = self.write("empty.txt", b"  \n")
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(
+            cleanup,
+            "find_empty_text_files",
+            return_value=[missing, valid],
+        ):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cleanup.main([str(self.tmp)])
+        self.assertEqual(code, 1)
+        self.assertFalse(valid.exists())
+        self.assertIn(
+            "Warning: failed to remove missing.txt", err.getvalue()
+        )
+        self.assertIn("Removed 1 empty text file(s).", out.getvalue())
 
     # FR5 / CLI reporting
     def test_cli_reports_removed_and_none_found(self):
