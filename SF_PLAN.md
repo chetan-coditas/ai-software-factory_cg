@@ -1,42 +1,52 @@
-# SF_PLAN — Remove `good_morning.txt`
+# SF_PLAN — Add text file `mayur` with random text
 
 ## Problem Statement (restated)
 
-Delete the tracked plain-text file `good_morning.txt` from the repository root
-so that it no longer exists in the working tree (and its deletion is recorded
-in version control), with no other changes.
+Create a new plain-text file named `mayur` and put arbitrary ("rando")
+text content inside it.
 
 ## Explicit Requirements
 
-- Remove `good_morning.txt` from the repository root.
-- Record the removal in version control (the file is currently tracked by git).
-- Make no other changes: all other files and their contents remain untouched.
-- No code, references, or dependencies need updating: a search of the
-  repository found no references to `good_morning` outside the file itself.
+- Create a new plain-text file named `mayur` (interpreted in the approach
+  below as `mayur.txt`).
+- Add random/arbitrary text content inside the file; the file must not
+  be empty.
+- Create the file in the repository root (assumed location; see Open
+  Questions).
+- Make no other changes: no existing files are modified and no code is
+  added.
 
 ## Constraints
 
-- This architect step writes this plan only; no implementation is performed
-  and no file other than `SF_PLAN.md` is touched in this step.
-- Scope is minimal: the single file `good_morning.txt` only, with no
-  unrelated additions, modifications, or refactoring.
-- Removal is of the file itself; no replacement file is created.
+- This architect step writes this plan only; no implementation is
+  performed and no file other than `SF_PLAN.md` is touched in this step.
+- Scope is minimal: the single new text file only, with no unrelated
+  additions, modifications, or refactoring.
+- The content is plain text: no formatting, code, or structure is
+  required beyond readable text.
 
 ## Open Questions / Ambiguities
 
-None.
+- Filename extension: should the file be named exactly `mayur`, or
+  `mayur.txt` (the conventional extension for a text file)? The plan
+  assumes `mayur.txt`.
+- Exact content: "rando text" does not specify the text; is any
+  arbitrary text acceptable, or is specific content expected?
+- Location: the statement does not say where the file should be placed;
+  the plan assumes the repository root.
 
 ## Proposed Implementation Approach
 
-Delete the tracked file with `git rm good_morning.txt` (which removes it from
-the working tree and stages the deletion), then verify that the file no longer
-exists, that `git status` shows only its deletion, and that no references to it
-remain.
+Create a plain-text file `mayur.txt` in the repository root containing a
+short piece of arbitrary text (for example a few sentences of placeholder
+text), then verify the file exists, is non-empty, and contains readable
+text, with no other files changed.
 
 ## Riskiest Part
 
-None. Deleting a standalone, unreferenced plain-text file involves no logic,
-dependencies, or material technical risk.
+The unspecified filename extension and exact text content: if `mayur`
+(without `.txt`) or specific content was expected, `mayur.txt` with
+arbitrary text would not match that expectation.
 
-APPROACH: Remove the tracked `good_morning.txt` from the repository root with `git rm` and verify it is gone with no other changes.
-RISK: None.
+APPROACH: Create a plain-text file `mayur.txt` in the repository root containing a short piece of arbitrary text and verify it exists and is non-empty.
+RISK: The unspecified filename extension and exact random text could mismatch expectations if a file named exactly `mayur` or specific content was required.
