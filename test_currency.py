@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, getcontext, localcontext
 
 from currency import format_currency
 
@@ -19,6 +19,7 @@ class TestFormatCurrency(unittest.TestCase):
     def test_case_insensitive_currency(self):
         self.assertEqual(format_currency(1, "usd"), "$1.00")
         self.assertEqual(format_currency(1, "Eur"), "\u20ac1.00")
+        self.assertEqual(format_currency(1, " usd "), "$1.00")
 
     def test_zero_and_trailing_zeros(self):
         self.assertEqual(format_currency(0), "$0.00")
@@ -41,6 +42,9 @@ class TestFormatCurrency(unittest.TestCase):
         self.assertEqual(format_currency(Decimal("1.004")), "$1.00")
         self.assertEqual(format_currency(1234.5, "JPY"), "\u00a51,235")
         self.assertEqual(format_currency(1234.4, "JPY"), "\u00a51,234")
+        # Rounding carries into a new thousands group.
+        self.assertEqual(format_currency(Decimal("999.995")), "$1,000.00")
+        self.assertEqual(format_currency(Decimal("999.5"), "JPY"), "\u00a51,000")
 
     def test_float_converted_via_str(self):
         self.assertEqual(format_currency(0.1 + 0.2), "$0.30")
@@ -52,6 +56,9 @@ class TestFormatCurrency(unittest.TestCase):
         self.assertEqual(format_currency(-1234.5), "-$1,234.50")
         self.assertEqual(format_currency(-0.001), "$0.00")
         self.assertEqual(format_currency(Decimal("-0.00")), "$0.00")
+        # Half-up ties round away from zero for negative amounts too.
+        self.assertEqual(format_currency(Decimal("-1.005")), "-$1.01")
+        self.assertEqual(format_currency(Decimal("-1.004")), "-$1.00")
 
     def test_jpy_no_minor_units(self):
         self.assertEqual(format_currency(1000, "JPY"), "\u00a51,000")
@@ -74,6 +81,21 @@ class TestFormatCurrency(unittest.TestCase):
         )
         self.assertEqual(
             format_currency(1234.5, "JPY", "ja_JP"), "\u00a51,235"
+        )
+        # Remaining supported locales (es_ES suffix, en_IN/hi_IN prefix).
+        self.assertEqual(
+            format_currency(1234.5, "EUR", "es_ES"), "1.234,50 \u20ac"
+        )
+        self.assertEqual(
+            format_currency(1234.5, "INR", "en_IN"), "\u20b91,234.50"
+        )
+        self.assertEqual(
+            format_currency(1234.5, "INR", "hi_IN"), "\u20b91,234.50"
+        )
+        # CHF's symbol carries a trailing space for prefix use; as a
+        # suffix it must render bare, with no trailing space.
+        self.assertEqual(
+            format_currency(1234.5, "CHF", "de_DE"), "1.234,50 CHF"
         )
 
     def test_large_integer_beyond_default_precision(self):
@@ -116,7 +138,8 @@ class TestFormatCurrency(unittest.TestCase):
                 format_currency(1, "USD", bad)
 
     def test_locale_value_errors(self):
-        for bad in ("", "xx_YY", "en", "de", "not_a_locale", "en_US_extra"):
+        for bad in ("", "xx_YY", "en", "de", "not_a_locale", "en_US_extra",
+                    "en_", "_US"):
             with self.assertRaises(ValueError):
                 format_currency(1, "USD", bad)
 
@@ -127,10 +150,26 @@ class TestFormatCurrency(unittest.TestCase):
         self.assertEqual(
             format_currency(1234.5, "USD", "EN_US"), "$1,234.50"
         )
+        self.assertEqual(
+            format_currency(1234.5, "USD", " en_US "), "$1,234.50"
+        )
 
     def test_validation_order_amount_first(self):
         with self.assertRaises(TypeError):
             format_currency("1.00", "XXX", "xx_YY")
+
+    def test_ignores_ambient_decimal_context(self):
+        # Output must not depend on (or mutate) the caller's Decimal
+        # context: half-up rounding and >28-digit precision still apply
+        # under a hostile ambient context.
+        with localcontext() as ctx:
+            ctx.prec = 5
+            ctx.rounding = ROUND_HALF_EVEN
+            self.assertEqual(
+                format_currency(Decimal("1234567.895")), "$1,234,567.90"
+            )
+            self.assertEqual(getcontext().prec, 5)
+            self.assertEqual(getcontext().rounding, ROUND_HALF_EVEN)
 
 
 if __name__ == "__main__":
