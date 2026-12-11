@@ -158,6 +158,12 @@ class TestFormatCurrency(unittest.TestCase):
         with self.assertRaises(TypeError):
             format_currency("1.00", "XXX", "xx_YY")
 
+    def test_validation_order_currency_before_locale(self):
+        # Currency is resolved before locale (§5.1): with both invalid,
+        # the currency error must surface.
+        with self.assertRaisesRegex(ValueError, "unsupported currency"):
+            format_currency(1, "XXX", "xx_YY")
+
     def test_ignores_ambient_decimal_context(self):
         # Output must not depend on (or mutate) the caller's Decimal
         # context: half-up rounding and >28-digit precision still apply

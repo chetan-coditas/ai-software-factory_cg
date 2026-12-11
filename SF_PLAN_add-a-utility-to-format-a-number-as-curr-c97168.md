@@ -8,6 +8,14 @@ Add a small, reusable Python utility that converts a numeric amount
 producing a misleading money string. No implementation code is written
 in this architect step; this document is the design and plan only.
 
+> **Status (implementation delivered):** `currency.py` and
+> `test_currency.py` now implement this plan. The §7 error contract is
+> implemented and tested, and the §11 assumptions are adopted as
+> implemented: `ROUND_HALF_UP` rounding, a leading `-` for negatives
+> (negative zero renders unsigned), non-finite amounts raise
+> `ValueError`, non-`str` currency/locale raise `TypeError`, and
+> unsupported locales raise `ValueError`.
+
 ## 2. Workspace grounding (verified by inspection)
 
 - Flat, single-purpose modules at the repository root:
