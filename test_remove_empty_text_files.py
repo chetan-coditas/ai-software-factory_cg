@@ -1,8 +1,10 @@
 import io
+import os
 import shutil
 import subprocess
 import sys
 import unittest
+import warnings
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -216,6 +218,90 @@ class TestRemoveEmptyTextFiles(unittest.TestCase):
             "Warning: failed to remove missing.txt", err.getvalue()
         )
         self.assertIn("Removed 1 empty text file(s).", out.getvalue())
+
+    # Review regressions: scan errors and per-file failures are reported,
+    # never silently swallowed (plan §4.2, §8); vanished target -> exit 2.
+    @staticmethod
+    def _failing_walk(top, topdown=True, followlinks=False, onerror=None):
+        if onerror is not None:
+            err = PermissionError("simulated unreadable subdirectory")
+            err.filename = str(Path(top) / "locked")
+            onerror(err)
+        return iter(())
+
+    def test_find_reports_walk_error_as_warning(self):
+        with patch.object(cleanup.os, "walk", self._failing_walk):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                found = cleanup.find_empty_text_files(self.tmp)
+        self.assertEqual(found, [])
+        self.assertEqual(len(caught), 1)
+        self.assertIn("could not scan", str(caught[0].message))
+        self.assertIn("locked", str(caught[0].message))
+
+    def test_public_remove_reports_scan_error_as_warning(self):
+        with patch.object(cleanup.os, "walk", self._failing_walk):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                removed = cleanup.remove_empty_text_files(self.tmp)
+        self.assertEqual(removed, [])
+        self.assertTrue(
+            any("could not scan" in str(w.message) for w in caught),
+            [str(w.message) for w in caught],
+        )
+
+    def test_public_remove_reports_per_file_failure_as_warning(self):
+        missing = self.tmp / "missing.txt"
+        valid = self.write("empty.txt", b"  \n")
+        with patch.object(
+            cleanup, "find_empty_text_files", return_value=[missing, valid]
+        ):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                removed = cleanup.remove_empty_text_files(self.tmp)
+        self.assertEqual(removed, [valid])
+        self.assertFalse(valid.exists())
+        self.assertTrue(
+            any(
+                "failed to remove" in str(w.message)
+                and "missing.txt" in str(w.message)
+                for w in caught
+            ),
+            [str(w.message) for w in caught],
+        )
+
+    def test_cli_unreadable_subdirectory_warns_and_exits_1(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("permission bits do not restrict root")
+        locked = self.tmp / "locked"
+        locked.mkdir()
+        self.write("locked/empty.txt", b"")
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o755)
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cleanup.main([str(self.tmp)])
+        locked.chmod(0o755)
+        self.assertEqual(code, 1)
+        self.assertIn("Warning: could not scan locked", err.getvalue())
+        # Fail-closed: the unscanned file was not deleted.
+        self.assertTrue((locked / "empty.txt").exists())
+
+    def test_cli_target_vanishing_before_impl_exits_2(self):
+        # Target passes main()'s first validation but is gone by the
+        # re-validation inside the implementation: exit 2, no traceback.
+        with patch.object(
+            cleanup,
+            "_remove_empty_text_files_impl",
+            side_effect=FileNotFoundError(
+                "target does not exist: {}".format(self.tmp)
+            ),
+        ):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cleanup.main([str(self.tmp)])
+        self.assertEqual(code, 2)
+        self.assertIn("Error:", err.getvalue())
 
     # FR5 / CLI reporting
     def test_cli_reports_removed_and_none_found(self):

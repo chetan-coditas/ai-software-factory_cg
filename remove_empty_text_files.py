@@ -19,6 +19,7 @@ CLI (``main()`` / script execution).
 import argparse
 import os
 import sys
+import warnings
 from pathlib import Path
 from typing import List, Tuple
 
@@ -96,18 +97,33 @@ def _is_candidate(path) -> bool:
     return path.is_file()
 
 
-def find_empty_text_files(target=None) -> List[Path]:
+def find_empty_text_files(target=None, _scan_errors=None) -> List[Path]:
     """Find empty ``.txt`` files under ``target`` without mutating anything.
 
     ``target`` defaults to the script's directory. Invalid targets raise
     ``FileNotFoundError``/``NotADirectoryError`` before any walk. Files
     that error during classification are skipped (fail-closed: never
-    returned, hence never deleted). Returns absolute paths, sorted.
+    returned, hence never deleted). Scan errors (unreadable subdirectories
+    or files) are appended to ``_scan_errors`` when that list is supplied
+    (internal use by the removal/CLI paths, which report them); otherwise
+    each is reported as a ``UserWarning`` so an incomplete scan is never
+    silent. Returns absolute paths, sorted.
     """
     resolved = _validate_target(_default_target() if target is None else target)
+    scan_errors = _scan_errors if _scan_errors is not None else []
     found = []
+
+    def _on_scan_error(exc):
+        # os.walk reports unreadable directories here instead of raising;
+        # collect (never swallow) so callers can surface the gap.
+        filename = getattr(exc, "filename", None)
+        scan_errors.append((Path(filename) if filename else resolved, exc))
+
     for dirpath, dirnames, filenames in os.walk(
-        str(resolved), topdown=True, followlinks=False
+        str(resolved),
+        topdown=True,
+        followlinks=False,
+        onerror=_on_scan_error,
     ):
         # Prune in-place (sorted, deterministic): excluded names at any
         # depth and symlinked directories are never descended into. The
@@ -125,25 +141,36 @@ def find_empty_text_files(target=None) -> List[Path]:
             try:
                 if is_empty_text_file(candidate):
                     found.append(candidate)
-            except OSError:
+            except OSError as exc:
                 # Fail-closed: an unreadable file is never removable.
+                scan_errors.append((candidate, exc))
                 continue
+    if _scan_errors is None:
+        for path, exc in scan_errors:
+            warnings.warn(
+                "could not scan {}: {}".format(path, exc),
+                UserWarning,
+                stacklevel=2,
+            )
     return sorted(found)
 
 
 def _remove_empty_text_files_impl(
     target,
-) -> Tuple[List[Path], List[Tuple[Path, OSError]]]:
-    """Validate, discover, re-check and delete; return (removed, failures).
+) -> Tuple[List[Path], List[Tuple[Path, OSError]], List[Tuple[Path, OSError]]]:
+    """Validate, discover, re-check and delete.
 
-    Validation errors propagate before anything is deleted. Per-file
-    failures (raced away, unreadable at re-check, unlink errors) are
-    collected and do not abort the batch.
+    Returns ``(removed, failures, scan_errors)``. Validation errors
+    propagate before anything is deleted. Per-file failures (raced
+    away, unreadable at re-check, unlink errors) and scan errors
+    (unreadable subdirectories/files during discovery) are collected
+    separately and do not abort the batch.
     """
     resolved = _validate_target(target)
     removed = []
     failures = []
-    for candidate in find_empty_text_files(resolved):
+    scan_errors = []
+    for candidate in find_empty_text_files(resolved, _scan_errors=scan_errors):
         try:
             # Immediate re-check closes the TOCTOU window between
             # discovery and deletion; also refuse if the path is no
@@ -164,7 +191,7 @@ def _remove_empty_text_files_impl(
             failures.append((candidate, exc))
             continue
         removed.append(candidate)
-    return removed, failures
+    return removed, failures, scan_errors
 
 
 def remove_empty_text_files(target=None) -> List[Path]:
@@ -172,10 +199,25 @@ def remove_empty_text_files(target=None) -> List[Path]:
 
     Returns the paths actually removed. Raises ``FileNotFoundError`` /
     ``NotADirectoryError`` for an invalid target (nothing deleted in that
-    case); per-file failures are skipped rather than fatal.
+    case). Per-file failures and scan errors are skipped rather than
+    fatal to the batch and are each reported as a ``UserWarning``
+    (plan §4.2: "skipped and reported"), so API callers never see a
+    silent partial failure.
     """
     resolved = _default_target() if target is None else target
-    removed, _failures = _remove_empty_text_files_impl(resolved)
+    removed, failures, scan_errors = _remove_empty_text_files_impl(resolved)
+    for path, exc in scan_errors:
+        warnings.warn(
+            "could not scan {}: {}".format(path, exc),
+            UserWarning,
+            stacklevel=2,
+        )
+    for path, exc in failures:
+        warnings.warn(
+            "failed to remove {}: {}".format(path, exc),
+            UserWarning,
+            stacklevel=2,
+        )
     return removed
 
 
@@ -191,7 +233,8 @@ def main(argv=None) -> int:
     """CLI entry point: ``remove_empty_text_files.py [target]``.
 
     Exit codes: 0 = success (including nothing found), 1 = completed
-    with per-file removal failures, 2 = invalid/missing target
+    with per-file removal failures and/or scan errors (e.g. an
+    unreadable subdirectory), 2 = invalid/missing target
     (nothing deleted).
     """
     parser = argparse.ArgumentParser(
@@ -219,7 +262,13 @@ def main(argv=None) -> int:
         print("Error: {}".format(exc), file=sys.stderr)
         return 2
 
-    removed, failures = _remove_empty_text_files_impl(resolved)
+    try:
+        removed, failures, scan_errors = _remove_empty_text_files_impl(resolved)
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        # The target vanished (or was replaced) between the validation
+        # above and the re-validation inside the implementation.
+        print("Error: {}".format(exc), file=sys.stderr)
+        return 2
 
     for path in removed:
         print("Removed: {}".format(_display_path(path, resolved)))
@@ -228,6 +277,13 @@ def main(argv=None) -> int:
     else:
         print("No empty text files found.")
 
+    for path, exc in scan_errors:
+        print(
+            "Warning: could not scan {}: {}".format(
+                _display_path(path, resolved), exc
+            ),
+            file=sys.stderr,
+        )
     for path, exc in failures:
         print(
             "Warning: failed to remove {}: {}".format(
@@ -235,7 +291,7 @@ def main(argv=None) -> int:
             ),
             file=sys.stderr,
         )
-    return 1 if failures else 0
+    return 1 if (failures or scan_errors) else 0
 
 
 if __name__ == "__main__":
