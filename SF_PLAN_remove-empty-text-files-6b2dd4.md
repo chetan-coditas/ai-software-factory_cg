@@ -13,6 +13,12 @@ via the command line (`main()` / script execution).
 This document is the Architect-stage output only. No implementation is written
 in this stage; only this plan file is created.
 
+> **Implementation status:** `remove_empty_text_files.py` (the deliverable in
+> §4) and its tests in `test_remove_empty_text_files.py` were added in
+> subsequent commits. The fail-closed `OSError` handling, invalid-target
+> handling, and per-file failure isolation designed below are implemented
+> there and covered by those tests.
+
 ## 2. Verified Current State (grounding)
 
 - Repository root contains `a.txt` and `b.txt` (12 bytes each, contents

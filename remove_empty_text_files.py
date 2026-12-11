@@ -20,7 +20,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Tuple
 
 # Directory names pruned (never descended into) at any depth below the target.
 EXCLUDED_DIR_NAMES = frozenset(
