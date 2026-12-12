@@ -21,6 +21,13 @@ class TestTextFiles(unittest.TestCase):
         self.assertTrue(content.strip())
         self.assertEqual(content.strip(), "Test file b")
 
+    def test_vivek002_txt_exists(self):
+        self.assertTrue((ROOT / "vivek002.txt").is_file())
+
+    def test_vivek002_txt_is_empty(self):
+        content = (ROOT / "vivek002.txt").read_text(encoding="utf-8")
+        self.assertEqual(content, "")
+
 
 if __name__ == "__main__":
     unittest.main()
